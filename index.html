@@ -2633,6 +2633,80 @@ function printQrFlyer() {
       renderAgentDashboard();
     }
 
+function findBestAgentListingForBuyer(buyerRow, currentProp) {
+      const targetAgent = (lockedAgentName || currentProp.agent_name || '').trim().toLowerCase();
+      const candidateProps = savedPropertiesList.filter(p => {
+        if (!p || !p.id || String(p.id).startsWith('new-')) return false;
+        if (!targetAgent) return true;
+        return (p.agent_name || '').trim().toLowerCase() === targetAgent;
+      });
+
+      if (candidateProps.length <= 1) return null;
+
+      const tags = Array.isArray(buyerRow.must_haves) ? buyerRow.must_haves : [];
+      const bedTag = tags.find(t => t.startsWith('beds:'));
+      const bathTag = tags.find(t => t.startsWith('baths:'));
+      const minBeds = bedTag ? Number(bedTag.split(':')[1]) : 0;
+      const minBaths = bathTag ? Number(bathTag.split(':')[1]) : 0;
+      const featureTags = tags.filter(t => !t.startsWith('beds:') && !t.startsWith('baths:'));
+
+      const estLoan = Number(buyerRow.est_max_loan) || 0;
+      const deposit = Number(buyerRow.deposit) || 0;
+      const totalBuyingPower = estLoan + deposit;
+
+      const scoredListings = candidateProps.map(prop => {
+        const isCurrent = prop.id === currentProp.id;
+        if (isCurrent) {
+          return {
+            prop,
+            isCurrent: true,
+            score: Number(buyerRow.fit_percentage) || 0
+          };
+        }
+
+        // Estimate budget fit for the other property without exposing financial figures
+        let otherBudgetBadge = buyerRow.budget_badge || 'Within Reach';
+        const otherMin = Number(prop.price_min) || 0;
+        if (totalBuyingPower > 0 && otherMin > 0) {
+          const totalNeeded = otherMin * 1.04;
+          if (totalBuyingPower >= totalNeeded) {
+            otherBudgetBadge = 'Budget Ready';
+          } else if (totalBuyingPower >= totalNeeded * 0.92) {
+            otherBudgetBadge = 'Within Reach';
+          } else if (buyerRow.buying_stage === 'Need to Sell') {
+            otherBudgetBadge = 'Subject to Sale';
+          } else {
+            otherBudgetBadge = 'Stretch';
+          }
+        }
+
+        const match = computeWeightedPropertyMatch(prop, {
+          min_beds: minBeds,
+          min_baths: minBaths,
+          must_haves: featureTags,
+          household: buyerRow.household || 'Solo',
+          budget_badge: otherBudgetBadge,
+          total_buying_power: totalBuyingPower
+        });
+
+        return {
+          prop,
+          isCurrent: false,
+          score: match.totalMatchPct
+        };
+      });
+
+      scoredListings.sort((a, b) => b.score - a.score);
+      const best = scoredListings[0];
+      const currentEntry = scoredListings.find(item => item.isCurrent) || { score: Number(buyerRow.fit_percentage) || 0 };
+
+      return {
+        best,
+        currentScore: currentEntry.score,
+        totalChecked: scoredListings.length
+      };
+    }
+
     async function renderAgentDashboard() {
       updateUndoBannerUI();
 
@@ -2750,12 +2824,41 @@ function printQrFlyer() {
             ).join('')
           : `<span class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">No strict dealbreakers selected</span>`;
 
-        const otherListingHtml = ((r.budget_badge === 'Budget Ready' || r.budget_badge === 'Within Reach') && missing.length > 0)
-          ? `<div class="mt-3 text-xs bg-indigo-50 text-indigo-900 px-3.5 py-2.5 rounded-xl border border-indigo-200 font-semibold flex items-center gap-2">
-               <span class="shrink-0 text-indigo-600 font-extrabold">💡</span>
-               <span><strong>Other Listing Match:</strong> Budget-ready buyer needs ${escapeHtml(missing.join(', '))} — pitch another listing on your books!</span>
-             </div>`
-          : '';
+        // Cross-property comparison across this selling agent's other listings
+        const bestListingCheck = findBestAgentListingForBuyer(r, activeProperty);
+        let bestPropertyHtml = '';
+
+        if (bestListingCheck) {
+          const { best, currentScore, totalChecked } = bestListingCheck;
+          const bestAddr = `${best.prop.address}${best.prop.suburb ? ', ' + best.prop.suburb : ''}`;
+          const bestSpecs = `${best.prop.bedrooms || 3} Bed • ${best.prop.bathrooms || 2} Bath`;
+
+          if (!best.isCurrent && best.score > currentScore) {
+            bestPropertyHtml = `
+              <div class="mt-3 text-xs bg-indigo-50 text-indigo-950 px-3.5 py-2.5 rounded-xl border border-indigo-200 font-semibold flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="shrink-0 text-indigo-600 font-extrabold">🏆</span>
+                  <span><strong>Best Match Across Your ${totalChecked} Listings:</strong> ${escapeHtml(bestAddr)} (${bestSpecs}) — <strong>${best.score}% Match</strong> vs. ${currentScore}% here</span>
+                </div>
+                <button type="button" onclick="onSelectSavedProperty('${escapeHtml(best.prop.id).replace(/'/g, "\\'")}')"
+                  class="shrink-0 text-[11px] font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-lg transition">
+                  View Listing →
+                </button>
+              </div>`;
+          } else {
+            bestPropertyHtml = `
+              <div class="mt-3 text-xs bg-[#F2F9FA] text-[#004852] px-3.5 py-2 rounded-xl border border-[#006875]/20 font-semibold flex items-center gap-2">
+                <span class="shrink-0 text-[#006875] font-extrabold">★</span>
+                <span><strong>Best Match Across Your ${totalChecked} Listings:</strong> This property (${currentScore}% Match) is their #1 fit on your books.</span>
+              </div>`;
+          }
+        } else if ((r.budget_badge === 'Budget Ready' || r.budget_badge === 'Within Reach') && missing.length > 0) {
+          bestPropertyHtml = `
+            <div class="mt-3 text-xs bg-indigo-50 text-indigo-900 px-3.5 py-2.5 rounded-xl border border-indigo-200 font-semibold flex items-center gap-2">
+              <span class="shrink-0 text-indigo-600 font-extrabold">💡</span>
+              <span><strong>Other Listing Match:</strong> Budget-ready buyer needs ${escapeHtml(missing.join(', '))} — pitch another listing on your books!</span>
+            </div>`;
+        }
 
         const safeId = escapeHtml(r.id || '').replace(/'/g, "\\'");
         const safeName = escapeHtml(r.buyer_name || '').replace(/'/g, "\\'");
@@ -2804,11 +2907,10 @@ function printQrFlyer() {
               </div>
             </div>
 
-            ${otherListingHtml}
+            ${bestPropertyHtml}
           </div>`;
       }).join('');
     }
-
     function copyAgentWrapUp() {
       const linkToShare = lockedAgentName
         ? document.getElementById('share-agent-master-url').value
