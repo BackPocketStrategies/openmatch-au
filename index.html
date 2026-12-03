@@ -1551,7 +1551,8 @@ function printQrFlyer() {
       const hasOutdoor = document.getElementById('tag-outdoor').checked;
       const hasOffice = document.getElementById('tag-office').checked;
       const beds = Number(document.getElementById('prop-beds').value) || 3;
-      const baths = Number(document.getElementById('prop-baths').value) || 2;
+      const rawSaveBaths = document.getElementById('prop-baths').value;
+      const baths = rawSaveBaths !== '' ? Number(rawSaveBaths) : 2;
 
       const dbPayload = {
         address: document.getElementById('prop-address').value.trim() || '42 Kensington Road',
