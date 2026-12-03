@@ -1830,8 +1830,7 @@ function printQrFlyer() {
         correctLevel: QRCode.CorrectLevel.M
       });
     }
-
-    // ==================== BUYER QUIZ & MATCHMAKING ====================
+// ==================== BUYER QUIZ & MATCHMAKING ====================
     function selectSingle(key, val, btn) {
       quizState[key] = val;
       const isCompact = btn.parentElement.id.startsWith('chips-min-');
@@ -1914,7 +1913,7 @@ function printQrFlyer() {
     function computeWeightedPropertyMatch(prop, params) {
       const criteriaScores = [];
       const propBeds = Number(prop.bedrooms) || 3;
-      const propBaths = Number(prop.bathrooms) || 2;
+      const propBaths = (prop.bathrooms !== undefined && prop.bathrooms !== null) ? Number(prop.bathrooms) : 2;
 
       if (params.min_beds > 0) {
         if (propBeds >= params.min_beds) criteriaScores.push(1.0);
@@ -2371,7 +2370,6 @@ function printQrFlyer() {
       clearContactGateError();
       goQuizStep(1);
     }
-
     // ==================== AGENT DASHBOARD ====================
     function extractBuyerEstPrice(r) {
       if (r.est_purchase_price && Number(r.est_purchase_price) > 0) return Number(r.est_purchase_price);
@@ -2636,7 +2634,7 @@ function printQrFlyer() {
       renderAgentDashboard();
     }
 
-function findBestAgentListingForBuyer(buyerRow, currentProp) {
+    function findBestAgentListingForBuyer(buyerRow, currentProp) {
       const targetAgent = (lockedAgentName || currentProp.agent_name || '').trim().toLowerCase();
       const candidateProps = savedPropertiesList.filter(p => {
         if (!p || !p.id || String(p.id).startsWith('new-')) return false;
@@ -2667,7 +2665,6 @@ function findBestAgentListingForBuyer(buyerRow, currentProp) {
           };
         }
 
-        // Estimate budget fit for the other property without exposing financial figures
         let otherBudgetBadge = buyerRow.budget_badge || 'Within Reach';
         const otherMin = Number(prop.price_min) || 0;
         if (totalBuyingPower > 0 && otherMin > 0) {
@@ -2827,14 +2824,13 @@ function findBestAgentListingForBuyer(buyerRow, currentProp) {
             ).join('')
           : `<span class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">No strict dealbreakers selected</span>`;
 
-        // Cross-property comparison across this selling agent's other listings
         const bestListingCheck = findBestAgentListingForBuyer(r, activeProperty);
         let bestPropertyHtml = '';
 
         if (bestListingCheck) {
           const { best, currentScore, totalChecked } = bestListingCheck;
           const bestAddr = `${best.prop.address}${best.prop.suburb ? ', ' + best.prop.suburb : ''}`;
-          const bestSpecs = `${best.prop.bedrooms || 3} Bed • ${best.prop.bathrooms || 2} Bath`;
+          const bestSpecs = `${best.prop.bedrooms || 3} Bed • ${(best.prop.bathrooms !== undefined && best.prop.bathrooms !== null) ? best.prop.bathrooms : 2} Bath`;
 
           if (!best.isCurrent && best.score > currentScore) {
             bestPropertyHtml = `
@@ -2914,6 +2910,7 @@ function findBestAgentListingForBuyer(buyerRow, currentProp) {
           </div>`;
       }).join('');
     }
+
     function copyAgentWrapUp() {
       const linkToShare = lockedAgentName
         ? document.getElementById('share-agent-master-url').value
