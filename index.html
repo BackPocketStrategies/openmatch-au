@@ -1761,8 +1761,10 @@ function printQrFlyer() {
       const agentName = (agentInput ? agentInput.value.trim() : '') || activeProperty.agent_name || '';
       const minP = Number(document.getElementById('prop-min')?.value) || activeProperty.price_min;
       const maxP = Number(document.getElementById('prop-max')?.value) || activeProperty.price_max;
-      const beds = Number(document.getElementById('prop-beds')?.value) || activeProperty.bedrooms;
-      const baths = Number(document.getElementById('prop-baths')?.value) || activeProperty.bathrooms || 2;
+      const rawBeds = document.getElementById('prop-beds')?.value;
+      const rawBaths = document.getElementById('prop-baths')?.value;
+      const beds = (rawBeds !== undefined && rawBeds !== '') ? Number(rawBeds) : (activeProperty.bedrooms ?? 3);
+      const baths = (rawBaths !== undefined && rawBaths !== '') ? Number(rawBaths) : (activeProperty.bathrooms ?? 2);
 
       activeProperty.address = streetInput ? streetInput.value.trim() : street;
       activeProperty.suburb = suburbInput ? suburbInput.value.trim() : suburb;
